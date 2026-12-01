@@ -31,15 +31,16 @@ class OverlayService : Service() {
     private var isBoxVisible = false
     private var currentAlpha = 0.92f
 
-    private var boxWidth = 620
-    private var boxHeight = 360
-    private val minBoxWidth = 460
-    private val minBoxHeight = 280
+    private var boxWidth = 640
+    private var boxHeight = 680
+    private val minBoxWidth = 480
+    private val minBoxHeight = 460
 
     private lateinit var bubbleView: TextView
     private lateinit var boxContainer: LinearLayout
     private lateinit var percentText: TextView
     private lateinit var transparencySeekBar: SeekBar
+    private lateinit var chessBoardView: MiniChessBoardView
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,12 +70,12 @@ class OverlayService : Service() {
         boxContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(24, 20, 24, 16)
+            setPadding(24, 20, 24, 14)
             layoutParams = LinearLayout.LayoutParams(boxWidth, boxHeight)
             background = createCardBackground(currentAlpha)
         }
 
-        // Baris atas: judul di kiri, tombol X di kanan
+        // Baris atas: judul di kiri, tombol Reset & tombol X di kanan
         val headerBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -82,7 +83,7 @@ class OverlayService : Service() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 14
+                bottomMargin = 12
             }
         }
 
@@ -96,7 +97,27 @@ class OverlayService : Service() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 1f
             ).apply {
-                rightMargin = 16
+                rightMargin = 12
+            }
+        }
+
+        val resetButton = Button(this).apply {
+            text = "Reset"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#334155"))
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(18, 8, 18, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                rightMargin = 10
+            }
+            setOnClickListener {
+                chessBoardView.resetBoard()
             }
         }
 
@@ -108,13 +129,14 @@ class OverlayService : Service() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            setPadding(24, 8, 24, 8)
+            setPadding(22, 8, 22, 8)
             setOnClickListener {
                 stopSelf()
             }
         }
 
         headerBar.addView(titleText)
+        headerBar.addView(resetButton)
         headerBar.addView(closeButton)
 
         // Label pengaturan transparansi
@@ -126,7 +148,7 @@ class OverlayService : Service() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 6
+                bottomMargin = 4
             }
         }
 
@@ -138,7 +160,7 @@ class OverlayService : Service() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 10
+                bottomMargin = 12
             }
         }
 
@@ -196,23 +218,22 @@ class OverlayService : Service() {
         sliderRow.addView(transparencySeekBar)
         sliderRow.addView(percentText)
 
-        // Area bawah: petunjuk di kiri + handle resize di pojok kanan bawah
-        val bottomRow = FrameLayout(this).apply {
+        // Area tengah: papan catur mini interaktif 8x8
+        chessBoardView = MiniChessBoardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
                 1f
-            )
+            ).apply {
+                bottomMargin = 8
+            }
         }
 
-        val infoText = TextView(this).apply {
-            text = "Tarik pojok ↘ untuk ubah ukuran"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 12f
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START
+        // Area bawah: hanya handle resize di pojok kanan bawah (tanpa tulisan petunjuk)
+        val bottomRow = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
@@ -221,7 +242,7 @@ class OverlayService : Service() {
             textSize = 18f
             setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER
-            setPadding(16, 8, 8, 4)
+            setPadding(16, 4, 6, 2)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -229,12 +250,12 @@ class OverlayService : Service() {
             )
         }
 
-        bottomRow.addView(infoText)
         bottomRow.addView(resizeHandle)
 
         boxContainer.addView(headerBar)
         boxContainer.addView(transparencyLabel)
         boxContainer.addView(sliderRow)
+        boxContainer.addView(chessBoardView)
         boxContainer.addView(bottomRow)
 
         rootLayout.addView(bubbleView)
@@ -256,7 +277,7 @@ class OverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 60
-            y = 220
+            y = 180
         }
 
         var initialX = 0
@@ -265,7 +286,6 @@ class OverlayService : Service() {
         var initialTouchY = 0f
         var isDragging = false
 
-        // Geser gelembung atau ketuk untuk buka/tutup kotak
         bubbleView.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -297,7 +317,6 @@ class OverlayService : Service() {
             }
         }
 
-        // Geser kotak dari area kotak
         boxContainer.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -317,7 +336,6 @@ class OverlayService : Service() {
             }
         }
 
-        // Tarik pojok kanan bawah untuk melebarkan ke kanan / memanjangkan ke bawah / mengecilkan
         var startWidth = boxWidth
         var startHeight = boxHeight
         var resizeStartX = 0f
