@@ -11,6 +11,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
 
+        <service
+            android:name=".OverlayService"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
