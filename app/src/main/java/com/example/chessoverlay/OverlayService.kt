@@ -3,6 +3,7 @@ package com.example.chessoverlay
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
@@ -15,10 +16,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import kotlin.math.abs
 
 class OverlayService : Service() {
 
@@ -28,6 +30,11 @@ class OverlayService : Service() {
 
     private var isBoxVisible = false
     private var currentAlpha = 0.92f
+
+    private var boxWidth = 620
+    private var boxHeight = 360
+    private val minBoxWidth = 460
+    private val minBoxHeight = 280
 
     private lateinit var bubbleView: TextView
     private lateinit var boxContainer: LinearLayout
@@ -58,22 +65,24 @@ class OverlayService : Service() {
             }
         }
 
-        // Kotak utama yang muncul/sembunyi saat gelembung diketuk
+        // Kotak utama dengan ukuran yang bisa di-resize dari pojok kanan bawah
         boxContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(26, 22, 26, 22)
-            minimumWidth = 520
+            setPadding(24, 20, 24, 16)
+            layoutParams = LinearLayout.LayoutParams(boxWidth, boxHeight)
             background = createCardBackground(currentAlpha)
         }
 
-        // Header dengan judul di kiri dan tombol X di pojok kanan atas
-        val headerBar = RelativeLayout(this).apply {
+        // Baris atas: judul di kiri, tombol X di kanan
+        val headerBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 16
+                bottomMargin = 14
             }
         }
 
@@ -81,13 +90,13 @@ class OverlayService : Service() {
             text = "Chess Overlay"
             setTextColor(Color.WHITE)
             textSize = 15f
-            layoutParams = RelativeLayout.LayoutParams(
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(
+                0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                1f
             ).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_START)
-                addRule(RelativeLayout.CENTER_VERTICAL)
-                rightMargin = 24
+                rightMargin = 16
             }
         }
 
@@ -99,14 +108,7 @@ class OverlayService : Service() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            setPadding(22, 8, 22, 8)
-            layoutParams = RelativeLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_END)
-                addRule(RelativeLayout.ALIGN_PARENT_TOP)
-            }
+            setPadding(24, 8, 24, 8)
             setOnClickListener {
                 stopSelf()
             }
@@ -116,26 +118,19 @@ class OverlayService : Service() {
         headerBar.addView(closeButton)
 
         // Label pengaturan transparansi
-        val labelRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = 8
-            }
-        }
-
         val transparencyLabel = TextView(this).apply {
             text = "Transparansi"
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 6
+            }
         }
 
-        labelRow.addView(transparencyLabel)
-
-        // Baris slider tipis di kiri + indikator % di sisi kanan
+        // Slider tipis di kiri + indikator % di kanan
         val sliderRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -143,7 +138,7 @@ class OverlayService : Service() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 12
+                bottomMargin = 10
             }
         }
 
@@ -158,7 +153,7 @@ class OverlayService : Service() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 1f
             ).apply {
-                rightMargin = 16
+                rightMargin = 14
             }
             styleSliderColors(this)
             setOnTouchListener { v, event ->
@@ -201,16 +196,46 @@ class OverlayService : Service() {
         sliderRow.addView(transparencySeekBar)
         sliderRow.addView(percentText)
 
-        val infoText = TextView(this).apply {
-            text = "Geser slider untuk atur transparansi"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 12f
+        // Area bawah: petunjuk di kiri + handle resize di pojok kanan bawah
+        val bottomRow = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
         }
 
+        val infoText = TextView(this).apply {
+            text = "Tarik pojok ↘ untuk ubah ukuran"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.START
+            )
+        }
+
+        val resizeHandle = TextView(this).apply {
+            text = "↘"
+            textSize = 18f
+            setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER
+            setPadding(16, 8, 8, 4)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            )
+        }
+
+        bottomRow.addView(infoText)
+        bottomRow.addView(resizeHandle)
+
         boxContainer.addView(headerBar)
-        boxContainer.addView(labelRow)
+        boxContainer.addView(transparencyLabel)
         boxContainer.addView(sliderRow)
-        boxContainer.addView(infoText)
+        boxContainer.addView(bottomRow)
 
         rootLayout.addView(bubbleView)
         rootLayout.addView(boxContainer)
@@ -240,6 +265,7 @@ class OverlayService : Service() {
         var initialTouchY = 0f
         var isDragging = false
 
+        // Geser gelembung atau ketuk untuk buka/tutup kotak
         bubbleView.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -253,7 +279,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
-                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                    if (abs(dx) > 10 || abs(dy) > 10) {
                         isDragging = true
                     }
                     params.x = initialX + dx
@@ -271,6 +297,7 @@ class OverlayService : Service() {
             }
         }
 
+        // Geser kotak dari area kotak
         boxContainer.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -290,6 +317,43 @@ class OverlayService : Service() {
             }
         }
 
+        // Tarik pojok kanan bawah untuk melebarkan ke kanan / memanjangkan ke bawah / mengecilkan
+        var startWidth = boxWidth
+        var startHeight = boxHeight
+        var resizeStartX = 0f
+        var resizeStartY = 0f
+
+        resizeHandle.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    startWidth = boxWidth
+                    startHeight = boxHeight
+                    resizeStartX = event.rawX
+                    resizeStartY = event.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    val deltaX = (event.rawX - resizeStartX).toInt()
+                    val deltaY = (event.rawY - resizeStartY).toInt()
+
+                    boxWidth = (startWidth + deltaX).coerceIn(minBoxWidth, 1080)
+                    boxHeight = (startHeight + deltaY).coerceIn(minBoxHeight, 1400)
+
+                    boxContainer.layoutParams = LinearLayout.LayoutParams(boxWidth, boxHeight)
+                    boxContainer.requestLayout()
+                    windowManager?.updateViewLayout(rootLayout, params)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    true
+                }
+                else -> false
+            }
+        }
+
         rootView = rootLayout
         layoutParams = params
         windowManager?.addView(rootLayout, params)
@@ -301,9 +365,9 @@ class OverlayService : Service() {
         val trackBgColor = Color.parseColor("#55FFFFFF")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            seekBar.progressTintList = android.content.res.ColorStateList.valueOf(activeColor)
-            seekBar.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(trackBgColor)
-            seekBar.thumbTintList = android.content.res.ColorStateList.valueOf(activeColor)
+            seekBar.progressTintList = ColorStateList.valueOf(activeColor)
+            seekBar.progressBackgroundTintList = ColorStateList.valueOf(trackBgColor)
+            seekBar.thumbTintList = ColorStateList.valueOf(activeColor)
         } else {
             seekBar.progressDrawable?.setColorFilter(activeColor, PorterDuff.Mode.SRC_IN)
             seekBar.thumb?.setColorFilter(activeColor, PorterDuff.Mode.SRC_IN)
